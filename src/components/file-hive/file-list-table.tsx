@@ -29,7 +29,7 @@ export function FileListTable({ files, onDownload, onDelete, onSummarize }: File
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-[50px] pl-3 pr-0"></TableHead>
+              <TableHead className="w-[80px] pl-3 pr-0"></TableHead>
               <TableHead>Name</TableHead>
               <TableHead className="w-[100px]">Size</TableHead>
               <TableHead>Summary</TableHead>
@@ -39,8 +39,8 @@ export function FileListTable({ files, onDownload, onDelete, onSummarize }: File
           <TableBody>
             {files.map((storedFile) => (
               <TableRow key={storedFile.id} className="transition-colors hover:bg-muted/50">
-                <TableCell className="pl-3 pr-0">
-                  <FileIcon mimeType={storedFile.file.type} />
+                <TableCell className="pl-4 pr-0">
+                  <FileIcon file={storedFile.file} />
                 </TableCell>
                 <TableCell className="font-medium">
                   <div className="flex flex-col">
@@ -62,7 +62,7 @@ export function FileListTable({ files, onDownload, onDelete, onSummarize }: File
                   ) : storedFile.error ? (
                      <p className="text-sm text-destructive">{storedFile.error}</p>
                   ) : (
-                    <Button variant="outline" size="sm" onClick={() => onSummarize(storedFile.id)}>
+                    <Button variant="outline" size="sm" onClick={() => onSummarize(storedFile.id)} disabled={!storedFile.file.type.startsWith('text/')}>
                       <Sparkles className="mr-2 h-4 w-4 text-accent" />
                       Generate
                     </Button>
