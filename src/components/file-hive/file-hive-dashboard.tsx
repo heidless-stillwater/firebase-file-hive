@@ -9,28 +9,22 @@ import { FileListTable } from './file-list-table';
 import { EmptyState } from './empty-state';
 import { AppHeader } from './header';
 import { storage } from '@/lib/firebase';
-import { ref, uploadBytes, listAll, getDownloadURL, deleteObject, getMetadata, type StorageReference } from "firebase/storage";
+import { ref, uploadBytes, listAll, getDownloadURL, deleteObject, getMetadata } from "firebase/storage";
 
 export function FileHiveDashboard() {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-  const [storageRef, setStorageRef] = useState<StorageReference | null>(null);
-
-  useEffect(() => {
-    if (storage) {
-      setStorageRef(ref(storage));
-    }
-  }, []);
 
   const listFiles = async () => {
-    if (!storageRef) {
+    if (!storage) {
         setIsLoading(false);
         return;
     };
     setIsLoading(true);
     try {
+      const storageRef = ref(storage);
       const res = await listAll(storageRef);
       const filesData = await Promise.all(
         res.items.map(async (itemRef) => {
@@ -61,7 +55,7 @@ export function FileHiveDashboard() {
 
   useEffect(() => {
     listFiles();
-  }, [storageRef]);
+  }, []);
 
 
   const triggerFileInput = () => {
