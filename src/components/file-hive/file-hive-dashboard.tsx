@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useRef, type ChangeEvent } from 'react';
-import { v4 as uuidv4 } from 'uuid';
+import { useState, useRef, type ChangeEvent, useEffect } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { summarizeDocument } from '@/ai/flows/summarize-document';
@@ -9,30 +8,87 @@ import type { StoredFile } from '@/types';
 import { FileListTable } from './file-list-table';
 import { EmptyState } from './empty-state';
 import { AppHeader } from './header';
+import { storage } from '@/lib/firebase';
+import { ref, uploadBytes, listAll, getDownloadURL, deleteObject, getMetadata } from "firebase/storage";
 
 export function FileHiveDashboard() {
   const [files, setFiles] = useState<StoredFile[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  const storageRef = ref(storage);
+
+  const listFiles = async () => {
+    setIsLoading(true);
+    try {
+      const res = await listAll(storageRef);
+      const filesData = await Promise.all(
+        res.items.map(async (itemRef) => {
+          const downloadUrl = await getDownloadURL(itemRef);
+          const metadata = await getMetadata(itemRef);
+          return {
+            id: itemRef.fullPath,
+            name: itemRef.name,
+            fullPath: itemRef.fullPath,
+            type: metadata.contentType || 'application/octet-stream',
+            size: metadata.size,
+            downloadUrl,
+          };
+        })
+      );
+      setFiles(filesData);
+    } catch (error) {
+      console.error("Error listing files:", error);
+      toast({
+        title: 'Error fetching files',
+        description: 'Could not load files from storage.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    listFiles();
+  }, []);
+
 
   const triggerFileInput = () => {
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = event.target.files;
     if (!selectedFiles) return;
 
-    const newFiles: StoredFile[] = Array.from(selectedFiles).map(file => ({
-      id: uuidv4(),
-      file,
-    }));
-
-    setFiles(prev => [...prev, ...newFiles]);
     toast({
-      title: 'File(s) uploaded',
-      description: `${newFiles.length} file(s) have been added.`,
+        title: 'Upload started...',
+        description: `Uploading ${selectedFiles.length} file(s).`,
     });
+
+    try {
+        await Promise.all(Array.from(selectedFiles).map(async file => {
+            const fileRef = ref(storage, file.name);
+            await uploadBytes(fileRef, file);
+        }));
+
+        toast({
+            title: 'File(s) uploaded',
+            description: `${selectedFiles.length} file(s) have been successfully uploaded.`,
+        });
+
+        await listFiles();
+    } catch (error) {
+        console.error("Upload error:", error);
+        toast({
+            title: 'Upload Failed',
+            description: 'There was an error uploading your file(s).',
+            variant: 'destructive',
+        });
+    }
+
 
     // Reset file input
     if (fileInputRef.current) {
@@ -43,32 +99,37 @@ export function FileHiveDashboard() {
   const handleDownload = (id: string) => {
     const fileToDownload = files.find(f => f.id === id);
     if (fileToDownload) {
-      const url = URL.createObjectURL(fileToDownload.file);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileToDownload.file.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+        window.open(fileToDownload.downloadUrl, '_blank');
     }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     const fileToDelete = files.find(f => f.id === id);
-    setFiles(prev => prev.filter(f => f.id !== id));
-    toast({
-      title: 'File deleted',
-      description: `"${fileToDelete?.file.name}" has been removed.`,
-      variant: 'destructive',
-    });
+    if (!fileToDelete) return;
+
+    try {
+        const fileRef = ref(storage, fileToDelete.fullPath);
+        await deleteObject(fileRef);
+        setFiles(prev => prev.filter(f => f.id !== id));
+        toast({
+          title: 'File deleted',
+          description: `"${fileToDelete.name}" has been removed.`,
+        });
+    } catch (error) {
+        console.error("Delete error:", error);
+        toast({
+          title: 'Delete Failed',
+          description: `Could not delete "${fileToDelete.name}".`,
+          variant: 'destructive',
+        });
+    }
   };
 
   const handleSummarize = async (id: string) => {
     const fileToSummarize = files.find(f => f.id === id);
     if (!fileToSummarize) return;
 
-    if (!fileToSummarize.file.type.startsWith('text/')) {
+    if (!fileToSummarize.type.startsWith('text/')) {
         toast({
             variant: 'destructive',
             title: 'Summarization Error',
@@ -79,32 +140,42 @@ export function FileHiveDashboard() {
 
     setFiles(prev => prev.map(f => f.id === id ? { ...f, isSummarizing: true, error: undefined } : f));
 
-    const reader = new FileReader();
-    reader.readAsDataURL(fileToSummarize.file);
-    reader.onload = async () => {
-      try {
-        const dataUri = reader.result as string;
-        const result = await summarizeDocument({ documentDataUri: dataUri });
-        setFiles(prev => prev.map(f => f.id === id ? { ...f, summary: result.summary, isSummarizing: false } : f));
-        toast({
-          title: 'Summary Generated!',
-          description: `A summary for "${fileToSummarize.file.name}" is now available.`,
-        });
-      } catch (e) {
-        const error = e instanceof Error ? e.message : 'An unknown error occurred.';
-        setFiles(prev => prev.map(f => f.id === id ? { ...f, isSummarizing: false, error } : f));
-        toast({
-          variant: 'destructive',
-          title: 'Summarization Failed',
-          description: error,
-        });
-      }
-    };
-    reader.onerror = () => {
-        const error = 'Failed to read file for summarization.';
+    try {
+      const response = await fetch(fileToSummarize.downloadUrl);
+      const blob = await response.blob();
+      
+      const reader = new FileReader();
+      reader.readAsDataURL(blob);
+      reader.onload = async () => {
+        try {
+          const dataUri = reader.result as string;
+          const result = await summarizeDocument({ documentDataUri: dataUri });
+          setFiles(prev => prev.map(f => f.id === id ? { ...f, summary: result.summary, isSummarizing: false } : f));
+          toast({
+            title: 'Summary Generated!',
+            description: `A summary for "${fileToSummarize.name}" is now available.`,
+          });
+        } catch (e) {
+          const error = e instanceof Error ? e.message : 'An unknown error occurred.';
+          setFiles(prev => prev.map(f => f.id === id ? { ...f, isSummarizing: false, error } : f));
+          toast({
+            variant: 'destructive',
+            title: 'Summarization Failed',
+            description: error,
+          });
+        }
+      };
+      reader.onerror = () => {
+          const error = 'Failed to read file for summarization.';
+          setFiles(prev => prev.map(f => f.id === id ? { ...f, isSummarizing: false, error } : f));
+          toast({ variant: 'destructive', title: 'Error', description: error });
+      };
+
+    } catch (e) {
+        const error = 'Failed to fetch file for summarization.';
         setFiles(prev => prev.map(f => f.id === id ? { ...f, isSummarizing: false, error } : f));
         toast({ variant: 'destructive', title: 'Error', description: error });
-    };
+    }
   };
 
   return (
@@ -124,7 +195,11 @@ export function FileHiveDashboard() {
             <CardDescription>Upload, manage, and summarize your documents with ease.</CardDescription>
           </CardHeader>
           <CardContent>
-            {files.length > 0 ? (
+            {isLoading ? (
+                <div className="flex justify-center items-center h-40">
+                    <p>Loading files...</p>
+                </div>
+            ) : files.length > 0 ? (
               <FileListTable
                 files={files}
                 onDownload={handleDownload}

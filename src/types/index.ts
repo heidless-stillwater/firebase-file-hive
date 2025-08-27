@@ -1,6 +1,10 @@
 export type StoredFile = {
   id: string;
-  file: File;
+  name: string;
+  type: string;
+  size: number;
+  fullPath: string;
+  downloadUrl: string;
   summary?: string;
   isSummarizing?: boolean;
   error?: string;

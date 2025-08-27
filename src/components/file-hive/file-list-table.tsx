@@ -40,15 +40,15 @@ export function FileListTable({ files, onDownload, onDelete, onSummarize }: File
             {files.map((storedFile) => (
               <TableRow key={storedFile.id} className="transition-colors hover:bg-muted/50">
                 <TableCell className="pl-4 pr-0">
-                  <FileIcon file={storedFile.file} />
+                  <FileIcon file={storedFile} />
                 </TableCell>
                 <TableCell className="font-medium">
                   <div className="flex flex-col">
-                    <span className="truncate max-w-xs">{storedFile.file.name}</span>
-                    <span className="text-xs text-muted-foreground">{storedFile.file.type}</span>
+                    <span className="truncate max-w-xs">{storedFile.name}</span>
+                    <span className="text-xs text-muted-foreground">{storedFile.type}</span>
                   </div>
                 </TableCell>
-                <TableCell>{formatBytes(storedFile.file.size)}</TableCell>
+                <TableCell>{formatBytes(storedFile.size)}</TableCell>
                 <TableCell>
                   {storedFile.isSummarizing ? (
                     <div className="flex items-center gap-2 text-muted-foreground">
@@ -62,7 +62,7 @@ export function FileListTable({ files, onDownload, onDelete, onSummarize }: File
                   ) : storedFile.error ? (
                      <p className="text-sm text-destructive">{storedFile.error}</p>
                   ) : (
-                    <Button variant="outline" size="sm" onClick={() => onSummarize(storedFile.id)} disabled={!storedFile.file.type.startsWith('text/')}>
+                    <Button variant="outline" size="sm" onClick={() => onSummarize(storedFile.id)} disabled={!storedFile.type.startsWith('text/')}>
                       <Sparkles className="mr-2 h-4 w-4 text-accent" />
                       Generate
                     </Button>
