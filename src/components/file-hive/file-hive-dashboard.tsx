@@ -9,17 +9,26 @@ import { FileListTable } from './file-list-table';
 import { EmptyState } from './empty-state';
 import { AppHeader } from './header';
 import { storage } from '@/lib/firebase';
-import { ref, uploadBytes, listAll, getDownloadURL, deleteObject, getMetadata } from "firebase/storage";
+import { ref, uploadBytes, listAll, getDownloadURL, deleteObject, getMetadata, type StorageReference } from "firebase/storage";
 
 export function FileHiveDashboard() {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const [storageRef, setStorageRef] = useState<StorageReference | null>(null);
 
-  const storageRef = ref(storage);
+  useEffect(() => {
+    if (storage) {
+      setStorageRef(ref(storage));
+    }
+  }, []);
 
   const listFiles = async () => {
+    if (!storageRef) {
+        setIsLoading(false);
+        return;
+    };
     setIsLoading(true);
     try {
       const res = await listAll(storageRef);
@@ -52,7 +61,7 @@ export function FileHiveDashboard() {
 
   useEffect(() => {
     listFiles();
-  }, []);
+  }, [storageRef]);
 
 
   const triggerFileInput = () => {
@@ -61,7 +70,7 @@ export function FileHiveDashboard() {
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = event.target.files;
-    if (!selectedFiles) return;
+    if (!selectedFiles || !storage) return;
 
     toast({
         title: 'Upload started...',
@@ -105,7 +114,7 @@ export function FileHiveDashboard() {
 
   const handleDelete = async (id: string) => {
     const fileToDelete = files.find(f => f.id === id);
-    if (!fileToDelete) return;
+    if (!fileToDelete || !storage) return;
 
     try {
         const fileRef = ref(storage, fileToDelete.fullPath);
